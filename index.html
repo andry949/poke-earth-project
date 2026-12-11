@@ -1,287 +1,270 @@
-
 <!DOCTYPE html>
 <html lang="it">
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>Pokémon Earth - Palmi 3D</title>
+<title>Pokémon Earth - Palmi</title>
 <style>
 *{box-sizing:border-box}
-body{margin:0;overflow:hidden;background:#10202c;font-family:Arial;color:white}
-#game{position:fixed;inset:0}
-#hud{position:fixed;top:15px;left:15px;z-index:5;pointer-events:none}
-h1{font-size:23px;color:#ffcf4a;margin:0 0 5px;text-shadow:0 2px 4px #222}
-#message{background:#152c3bdc;padding:10px 14px;border-radius:9px;font-size:13px;max-width:330px}
-#buttons{position:fixed;top:15px;right:15px;z-index:6;display:flex;gap:7px}
-button{border:0;border-radius:9px;padding:12px;background:#ffcf4a;color:#202b31;font-weight:bold;cursor:pointer}
-button:hover{background:#ffe58b}
-#controls{position:fixed;bottom:15px;left:15px;z-index:6;color:white;background:#152c3bdc;padding:10px 13px;border-radius:9px;font-size:12px}
-#loading{position:fixed;inset:0;display:grid;place-items:center;background:#10202c;z-index:10;font-size:18px}
+body{margin:0;background:#101b27;color:white;font-family:Arial,sans-serif}
+#game{width:100%;height:100vh;display:block}
+#panel{position:fixed;top:12px;left:12px;background:#102333dd;
+padding:14px;border-radius:12px;max-width:290px;z-index:2}
+button{border:0;border-radius:8px;padding:10px;margin:4px;
+background:#e8c34b;color:#17202a;font-weight:bold;cursor:pointer}
+#message{position:fixed;bottom:15px;left:50%;transform:translateX(-50%);
+background:#102333ee;padding:15px;border-radius:12px;z-index:3;
+text-align:center;max-width:90%;display:none}
+#starter{position:fixed;inset:0;background:#101b27ee;z-index:5;
+display:flex;align-items:center;justify-content:center;text-align:center}
+#starterBox{background:#20394b;padding:25px;border-radius:16px;max-width:420px}
+.small{font-size:13px;color:#c9d6df}
 </style>
 </head>
 <body>
-<div id="game"></div>
-<div id="loading">Caricamento del mondo Pokémon Earth...</div>
-<div id="hud">
-<h1>POKÉMON EARTH</h1>
-<div id="message">Benvenuto a Palmi! Esplora il mondo.</div>
+
+<div id="panel">
+  <strong>POKÉMON EARTH</strong>
+  <div class="small">Prima esplorazione · Palmi · Kanto</div>
+  <p id="team">Squadra: nessuna creatura</p>
+  <p id="inventory">Capsule: 5 · Pozioni: 3</p>
+  <button id="third">Vista 3D</button>
+  <button id="classic">Vista classica</button>
+  <p class="small">Movimento: WASD oppure frecce</p>
 </div>
-<div id="buttons">
-<button id="classic">Vista classica</button>
-<button id="free">Vista libera 3D</button>
+
+<div id="starter">
+  <div id="starterBox">
+    <h2>Benvenuto a Pokémon Earth!</h2>
+    <p>Scegli la tua prima creatura per iniziare l'esplorazione di Palmi.</p>
+    <div id="starterChoices"></div>
+  </div>
 </div>
-<div id="controls">
-<b>COMANDI</b><br>
-WASD / Frecce: muoviti<br>
-Mouse: ruota la visuale libera<br>
-</div>
+
+<div id="message"></div>
+<canvas id="game"></canvas>
 
 <script type="module">
-import * as THREE from 'https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js';
+import * as THREE from "https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js";
 
-const container = document.getElementById('game');
-const message = document.getElementById('message');
-const loading = document.getElementById('loading');
+import { REGIONS } from "./src/data/regions.js";
+import { CREATURES, STARTER_IDS } from "./src/data/creatures.js";
+import { ITEMS } from "./src/data/items.js";
+import { createGameState, addCreature, addItem } from "./src/engine/game-state.js";
+import { createPlayerController } from "./src/engine/player-controller.js";
+import { createCameraController } from "./src/engine/camera-controller.js";
+import { createEncounterSystem } from "./src/engine/encounter-system.js";
+
+let state = createGameState();
+const region = REGIONS[state.region];
 
 const scene = new THREE.Scene();
-scene.background = new THREE.Color(0x87c9e8);
-scene.fog = new THREE.Fog(0x87c9e8, 100, 260);
+scene.background = new THREE.Color(0x9bd5ed);
+scene.fog = new THREE.Fog(0x9bd5ed, 35, 100);
 
 const camera = new THREE.PerspectiveCamera(
-  65, window.innerWidth/window.innerHeight, 0.1, 500
+  65, window.innerWidth/window.innerHeight, 0.1, 200
 );
+camera.position.set(0, 7, 9);
 
-const renderer = new THREE.WebGLRenderer({antialias:true});
+const renderer = new THREE.WebGLRenderer({
+  canvas: document.querySelector("#game"),
+  antialias:true
+});
 renderer.setSize(window.innerWidth,window.innerHeight);
 renderer.setPixelRatio(Math.min(window.devicePixelRatio,2));
-renderer.shadowMap.enabled = true;
-renderer.shadowMap.type = THREE.PCFSoftShadowMap;
-container.appendChild(renderer.domElement);
 
-scene.add(new THREE.HemisphereLight(0xffffff,0x55734c,2));
+scene.add(new THREE.HemisphereLight(0xffffff,0x557755,2));
 
-const sun = new THREE.DirectionalLight(0xffffff,2.2);
-sun.position.set(-50,90,35);
-sun.castShadow = true;
-sun.shadow.mapSize.set(2048,2048);
+const sun = new THREE.DirectionalLight(0xffffff,2);
+sun.position.set(10,20,10);
 scene.add(sun);
 
-function material(color, roughness=1){
- return new THREE.MeshStandardMaterial({color,roughness});
+function block(x,y,z,sx,sy,sz,color){
+  const mesh = new THREE.Mesh(
+    new THREE.BoxGeometry(sx,sy,sz),
+    new THREE.MeshStandardMaterial({color})
+  );
+  mesh.position.set(x,y,z);
+  scene.add(mesh);
+  return mesh;
 }
 
-const grassMat=material(0x72a957);
-const sandMat=material(0xe6cf91);
-const roadMat=material(0xc5b18a);
-const seaMat=material(0x218bbd);
-const houseMat=material(0xf1dfbb);
-const roofMat=material(0xb95c49);
-const trunkMat=material(0x79502e);
-const leafMat=material(0x367b45);
+// Terreno e mare
+block(0,-0.5,0,55,1,55,0x75b66b);
+block(0,-0.8,-28,100,0.5,25,0x268fc1);
 
-function addMesh(geometry,mat,x,y,z,cast=true){
- const m=new THREE.Mesh(geometry,mat);
- m.position.set(x,y,z);
- m.castShadow=cast;
- m.receiveShadow=true;
- scene.add(m);
- return m;
-}
+// Spiaggia
+block(0,-0.15,-15,48,0.3,5,0xe7d39a);
 
-// Mare e isola dimostrativa
-addMesh(new THREE.PlaneGeometry(600,600),seaMat,0,-2,0,false).rotation.x=-Math.PI/2;
-
-const beach=addMesh(new THREE.CylinderGeometry(94,94,1,96),sandMat,0,-1.35,0,false);
-beach.scale.z=0.82;
-
-const island=addMesh(new THREE.CylinderGeometry(86,86,1.5,96),grassMat,0,-0.5,0,false);
-island.scale.z=0.82;
-
-// Strade
-function road(x,z,w,d){
- const r=addMesh(new THREE.BoxGeometry(w,0.12,d),roadMat,x,0.25,z,false);
- return r;
-}
-road(0,0,145,9);
-road(25,0,9,115);
-road(-35,20,9,80);
-road(0,-38,75,7);
+// Strada principale
+block(0,0.02,0,7,0.08,48,0x777b80);
+block(-12,0.03,5,18,0.08,5,0x777b80);
+block(12,0.03,-7,18,0.08,5,0x777b80);
 
 // Edifici
-function building(x,z,name,color=houseMat){
- const base=addMesh(new THREE.BoxGeometry(13,9,12),color,x,5,z);
- const roof=addMesh(new THREE.ConeGeometry(10,6,4),roofMat,x,12,z);
- roof.rotation.y=Math.PI/4;
+block(-9,1,9,5,2,5,0xd66d59);
+block(9,1,9,5,2,5,0xe4c36e);
+block(-9,1,-7,5,2,5,0x8c9fd0);
+block(9,1,-7,5,2,5,0xc17bb5);
 
- const door=addMesh(new THREE.BoxGeometry(2.2,4,0.25),material(0x65402c),x,2.2,z+6.1,false);
- door.userData.name=name;
- return {base,roof};
-}
+// Centro Pokémon
+block(0,1,-5,6,2,5,0xf0f0e9);
+block(0,2.4,-5,6.2,0.5,5.2,0xd85b65);
+block(0,1.3,-2.4,1.5,1.2,0x63c6e8);
 
-building(32,-19,'Centro Pokémon',material(0xf2a4a4));
-building(-31,20,'Palestra',material(0xd9b5ed));
-building(34,30,'Casa',houseMat);
-building(-40,-31,'Casa',houseMat);
-building(8,-48,'Negozio',material(0xf0d18a));
-
-// Insegne
-function sign(x,z,label,color){
- const board=addMesh(new THREE.BoxGeometry(10,3,0.5),material(color),x,11,z);
- board.userData.label=label;
-}
-sign(32,-26,'CENTRO',0xd95d6c);
-sign(-31,13,'PALESTRA',0x9b6bbd);
+// Palestra
+block(15,1,-15,7,2,7,0xb6a0d8);
+block(15,2.4,-15,7.2,0.5,7.2,0x6554a5);
 
 // Alberi
-function tree(x,z,scale=1){
- const trunk=addMesh(new THREE.CylinderGeometry(.8,1.2,5,7),trunkMat,x,2.5*scale,z);
- trunk.scale.setScalar(scale);
- const leaves=addMesh(new THREE.ConeGeometry(4,10,7),leafMat,x,8*scale,z);
- leaves.scale.setScalar(scale);
-}
-for(let i=0;i<65;i++){
- const a=Math.random()*Math.PI*2;
- const r=48+Math.random()*30;
- const x=Math.cos(a)*r;
- const z=Math.sin(a)*r*.82;
- if(Math.abs(x)<12 && Math.abs(z)<12) continue;
- tree(x,z,0.7+Math.random()*0.5);
-}
-for(let i=0;i<12;i++){
- tree(-65+i*11,-8,0.8);
+for(let i=0;i<35;i++){
+  const x=(Math.random()-0.5)*48;
+  const z=(Math.random()-0.5)*48;
+  if(Math.abs(x)<5 || Math.abs(z)<5) continue;
+  block(x,0.8,z,0.5,1.6,0x795333);
+  const crown = new THREE.Mesh(
+    new THREE.SphereGeometry(1.2,8,8),
+    new THREE.MeshStandardMaterial({color:0x287a42})
+  );
+  crown.position.set(x,2,z);
+  scene.add(crown);
 }
 
-// Personaggio provvisorio
-const player=new THREE.Group();
-const body=addMesh(new THREE.CapsuleGeometry(1.1,2.1,4,8),material(0xe34c48),0,2,0);
-body.parent=player;
-scene.add(player);
+// Personaggio
+const player = new THREE.Group();
+const body = new THREE.Mesh(
+  new THREE.CapsuleGeometry(0.45,0.8,4,8),
+  new THREE.MeshStandardMaterial({color:0xd64b43})
+);
+body.position.y=0.8;
+player.add(body);
 player.position.set(0,0,12);
+scene.add(player);
 
-const head=addMesh(new THREE.SphereGeometry(0.9,16,12),material(0xf0c5a1),0,3.8,0);
-head.parent=player;
-head.position.set(0,3.8,0);
+const playerController = createPlayerController(player,camera);
+const cameraController = createCameraController(camera,player);
+const encounters = createEncounterSystem();
 
-const cap=addMesh(new THREE.SphereGeometry(1,16,8),material(0x315eaa),0,4.6,0);
-cap.parent=player;
-cap.scale.set(1.1,.35,1.1);
-cap.position.set(0,4.6,0);
+let distance = 0;
+let lastPosition = player.position.clone();
+let encounterOpen = false;
 
-// Sfera luminosa da esplorare
-const orb=addMesh(new THREE.SphereGeometry(1.5,20,20),material(0xffd34d),-12,2,-25);
-const orbLight=new THREE.PointLight(0xffd34d,3,18);
-orbLight.position.copy(orb.position);
-scene.add(orbLight);
+const message = document.querySelector("#message");
 
-let mode='free';
-let yaw=0;
-let pitch=0.3;
-let mouseDown=false;
-let lastX=0,lastY=0;
-const keys={};
-const clock=new THREE.Clock();
-
-window.addEventListener('keydown',e=>{
- keys[e.key.toLowerCase()]=true;
-});
-window.addEventListener('keyup',e=>{
- keys[e.key.toLowerCase()]=false;
-});
-
-renderer.domElement.addEventListener('mousedown',e=>{
- if(mode==='free'){mouseDown=true;lastX=e.clientX;lastY=e.clientY;}
-});
-window.addEventListener('mouseup',()=>mouseDown=false);
-window.addEventListener('mousemove',e=>{
- if(!mouseDown || mode!=='free')return;
- yaw-=(e.clientX-lastX)*0.005;
- pitch=Math.max(-0.2,Math.min(1.1,pitch+(e.clientY-lastY)*0.003));
- lastX=e.clientX;lastY=e.clientY;
-});
-
-renderer.domElement.addEventListener('touchstart',e=>{
- if(mode==='free' && e.touches.length){
- lastX=e.touches[0].clientX;lastY=e.touches[0].clientY;mouseDown=true;
- }
-});
-renderer.domElement.addEventListener('touchend',()=>mouseDown=false);
-renderer.domElement.addEventListener('touchmove',e=>{
- if(!mouseDown || mode!=='free')return;
- const t=e.touches[0];
- yaw-=(t.clientX-lastX)*0.005;
- pitch=Math.max(-0.2,Math.min(1.1,pitch+(t.clientY-lastY)*0.003));
- lastX=t.clientX;lastY=t.clientY;
-});
-
-function setMode(next){
- mode=next;
- message.textContent=next==='classic'
- ? 'Vista classica attivata: esplora il territorio dall’alto.'
- : 'Vista libera attivata: ruota la visuale con il mouse.';
+function showMessage(html){
+  message.innerHTML=html;
+  message.style.display="block";
 }
-document.getElementById('classic').onclick=()=>setMode('classic');
-document.getElementById('free').onclick=()=>setMode('free');
+function hideMessage(){
+  message.style.display="none";
+}
+
+function updatePanel(){
+  document.querySelector("#team").textContent =
+    "Squadra: "+(state.party.map(p=>p.name).join(", ") || "nessuna creatura");
+
+  document.querySelector("#inventory").textContent =
+    "Capsule: "+(state.inventory.capture_capsule||0)+
+    " · Pozioni: "+(state.inventory.potion||0);
+}
+
+// Scelta della creatura iniziale
+const choices=document.querySelector("#starterChoices");
+
+for(const id of STARTER_IDS){
+  const creature=CREATURES[id];
+  const button=document.createElement("button");
+  button.textContent=creature.name;
+  button.onclick=()=>{
+    state=addCreature(state,{...creature});
+    state=addItem(state,"capture_capsule",ITEMS.capture_capsule.quantity);
+    state=addItem(state,"potion",ITEMS.potion.quantity);
+    document.querySelector("#starter").style.display="none";
+    updatePanel();
+    showMessage("La tua avventura a Palmi comincia! Esplora la città.");
+    setTimeout(hideMessage,3500);
+  };
+  choices.appendChild(button);
+}
+
+// Visuali
+document.querySelector("#third").onclick=()=>{
+  state.settings.view="third-person";
+  cameraController.setView("third-person");
+};
+
+document.querySelector("#classic").onclick=()=>{
+  state.settings.view="classic";
+  cameraController.setView("classic");
+};
+
+// Incontri e cattura
+function wildEncounter(){
+  if(encounterOpen) return;
+  encounterOpen=true;
+
+  const found=CREATURES[STARTER_IDS[
+    Math.floor(Math.random()*STARTER_IDS.length)
+  ]];
+
+  showMessage(
+    "<strong>Una creatura selvatica è apparsa!</strong><br>"+
+    found.name+" · Livello "+found.level+
+    "<br><button id='capture'>Tenta cattura</button>"+
+    "<button id='escape'>Continua a esplorare</button>"
+  );
+
+  document.querySelector("#capture").onclick=()=>{
+    if((state.inventory.capture_capsule||0)<=0){
+      showMessage("Non hai capsule disponibili!");
+      setTimeout(()=>{hideMessage();encounterOpen=false;},1600);
+      return;
+    }
+
+    state.inventory.capture_capsule--;
+    state=addCreature(state,{...found});
+    updatePanel();
+    showMessage(found.name+" si è unito alla tua squadra!");
+    setTimeout(()=>{hideMessage();encounterOpen=false;},1800);
+  };
+
+  document.querySelector("#escape").onclick=()=>{
+    hideMessage();
+    encounterOpen=false;
+  };
+}
 
 function animate(){
- requestAnimationFrame(animate);
- const dt=Math.min(clock.getDelta(),0.05);
+  requestAnimationFrame(animate);
 
- let dx=0,dz=0;
- if(keys['w']||keys['arrowup'])dz-=1;
- if(keys['s']||keys['arrowdown'])dz+=1;
- if(keys['a']||keys['arrowleft'])dx-=1;
- if(keys['d']||keys['arrowright'])dx+=1;
+  if(state.party.length>0 && !encounterOpen){
+    const moved=playerController.update();
 
- if(dx||dz){
-  const length=Math.hypot(dx,dz);
-  dx/=length;dz/=length;
-  const angle=Math.atan2(dx,dz);
-  const speed=18;
-  player.position.x+=dx*speed*dt;
-  player.position.z+=dz*speed*dt;
-  player.rotation.y=angle;
- }
+    if(moved){
+      const step=player.position.distanceTo(lastPosition);
+      distance+=step;
+      lastPosition.copy(player.position);
 
- // Limiti dell'isola
- const distance=Math.hypot(player.position.x,player.position.z/0.82);
- if(distance>80){
-  player.position.x*=80/distance;
-  player.position.z*=80/distance;
- }
+      if(distance>1.5){
+        distance=0;
+        const result=encounters.checkEncounter();
+        if(result.found) wildEncounter();
+      }
+    }
 
- // Telecamera
- if(mode==='free'){
-  const distance=17;
-  const target=new THREE.Vector3(
-   player.position.x-Math.sin(yaw)*distance*Math.cos(pitch),
-   player.position.y+7+Math.sin(pitch)*distance,
-   player.position.z-Math.cos(yaw)*distance*Math.cos(pitch)
-  );
-  camera.position.lerp(target,0.12);
-  camera.lookAt(player.position.x,player.position.y+2,player.position.z);
- }else{
-  const target=new THREE.Vector3(player.position.x,95,player.position.z+0.1);
-  camera.position.lerp(target,0.12);
-  camera.lookAt(player.position.x,0,player.position.z);
- }
+    cameraController.update();
+  }
 
- orb.rotation.y+=dt;
- orb.position.y=2+Math.sin(performance.now()*0.002)*0.5;
- orbLight.position.copy(orb.position);
-
- if(player.position.distanceTo(orb.position)<5){
-  message.textContent='Hai trovato una sfera misteriosa! In futuro potrai raccogliere oggetti e incontrare Pokémon.';
- } 
-
- renderer.render(scene,camera);
+  renderer.render(scene,camera);
 }
-animate();
-loading.style.display='none';
 
-window.addEventListener('resize',()=>{
- camera.aspect=window.innerWidth/window.innerHeight;
- camera.updateProjectionMatrix();
- renderer.setSize(window.innerWidth,window.innerHeight);
+animate();
+
+window.addEventListener("resize",()=>{
+  camera.aspect=window.innerWidth/window.innerHeight;
+  camera.updateProjectionMatrix();
+  renderer.setSize(window.innerWidth,window.innerHeight);
 });
 </script>
 </body>
