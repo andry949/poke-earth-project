@@ -1,13 +1,15 @@
-export function createPlayerController(player, camera, renderer) {
+import * as THREE from "https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js";
+
+export function createPlayerController(player, camera) {
   const keys = {};
   const speed = 0.12;
 
-  window.addEventListener("keydown", (event) => {
-    keys[event.key.toLowerCase()] = true;
+  window.addEventListener("keydown", (e) => {
+    keys[e.key.toLowerCase()] = true;
   });
 
-  window.addEventListener("keyup", (event) => {
-    keys[event.key.toLowerCase()] = false;
+  window.addEventListener("keyup", (e) => {
+    keys[e.key.toLowerCase()] = false;
   });
 
   return {
@@ -19,14 +21,20 @@ export function createPlayerController(player, camera, renderer) {
       if (keys["a"] || keys["arrowleft"]) direction.x -= 1;
       if (keys["d"] || keys["arrowright"]) direction.x += 1;
 
-      if (direction.length() > 0) {
-        direction.normalize();
-        player.position.addScaledVector(direction, speed);
-      }
+      if (direction.length() === 0) return false;
 
-      camera.position.x += (player.position.x - camera.position.x) * 0.05;
-      camera.position.z += (player.position.z + 7 - camera.position.z) * 0.05;
-      camera.position.y += (player.position.y + 5 - camera.position.y) * 0.05;
+      direction.normalize();
+      player.position.addScaledVector(direction, speed);
+
+      player.position.x = THREE.MathUtils.clamp(player.position.x, -22, 22);
+      player.position.z = THREE.MathUtils.clamp(player.position.z, -22, 22);
+
+      camera.position.x += (player.position.x - camera.position.x) * 0.08;
+      camera.position.z += (player.position.z + 7 - camera.position.z) * 0.08;
+      camera.position.y += (player.position.y + 5 - camera.position.y) * 0.08;
+      camera.lookAt(player.position);
+
+      return true;
     }
   };
 }
