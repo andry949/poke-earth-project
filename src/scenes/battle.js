@@ -1,0 +1,1 @@
+export function damage(attacker,defender,power){const a=attacker.baseStats.attack;const d=defender.baseStats.defense;return Math.max(2,Math.floor(power*a/Math.max(1,d)/2)+Math.floor(Math.random()*4));}

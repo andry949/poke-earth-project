@@ -1,23 +1,38 @@
-import {CREATURES} from './data/creatures.js';
-import {loadState,saveState,startWith} from './engine/state.js';
-import {drawWorld,canWalk,landmarks} from './engine/world.js';
-const canvas=document.querySelector('#world'),ctx=canvas.getContext('2d');ctx.imageSmoothingEnabled=false;
-let state=loadState(),frame=0,dialogueAction=null;
-const starter=document.querySelector('#starter'),modal=document.querySelector('#modal'),toast=document.querySelector('#toast');
-const options=document.querySelector('#starter-options');
-function say(text,action=null){document.querySelector('#dialogue-text').textContent=text;dialogueAction=action;document.querySelector('#dialogue').hidden=false;}
-document.querySelector('#dialogue-ok').onclick=()=>{document.querySelector('#dialogue').hidden=true;if(dialogueAction)dialogueAction();dialogueAction=null};
-function updateUI(){document.querySelector('#party-count').textContent=state.party.length;document.querySelector('#zone-name').textContent=state.zone;document.querySelector('#trainer-line').textContent=state.started?'La tua avventura a Palmi è iniziata.':'Scegli il tuo compagno!';}
-CREATURES.forEach(c=>{const b=document.createElement('button');b.className='starter-choice';b.innerHTML=`<strong>${c.name}</strong><span>${c.type}</span>`;b.onclick=()=>{state=startWith(state,c.id);saveState(state);starter.hidden=true;updateUI();say(`${c.name} è il tuo primo compagno! Esplora Palmi con le frecce o WASD.`)};options.append(b)});
-if(state.started)starter.hidden=true;
-function move(dx,dy){if(!state.started||!document.querySelector('#dialogue').hidden||!modal.hidden)return;const nx=state.x+dx,ny=state.y+dy;if(canWalk(nx,ny)){state.x=nx;state.y=ny;state.steps++;if(state.steps%12===0&&Math.random()<.25)wildEncounter();const lm=landmarks().find(p=>Math.abs(p.x-nx)+Math.abs(p.y-ny)<=1);if(lm)state.zone=lm.name;updateUI();}}
-function wildEncounter(){const c=CREATURES[Math.floor(Math.random()*CREATURES.length)];state.seen=[...new Set([...state.seen,c.id])];say(`Una creatura selvatica è apparsa: ${c.name}! In questa demo gli incontri sono solo esplorativi; il sistema di lotta arriverà nella prossima fase.`);}
-function interact(){const lm=landmarks().find(p=>Math.abs(p.x-state.x)+Math.abs(p.y-state.y)<=2);if(lm)say(lm.text);else say('Non c’è nulla da usare qui. Continua a esplorare Palmi.');}
-window.addEventListener('keydown',e=>{const k=e.key.toLowerCase();if(['arrowup','w'].includes(k)){e.preventDefault();move(0,-1)}else if(['arrowdown','s'].includes(k)){e.preventDefault();move(0,1)}else if(['arrowleft','a'].includes(k)){e.preventDefault();move(-1,0)}else if(['arrowright','d'].includes(k)){e.preventDefault();move(1,0)}else if(k===' '||k==='enter'){e.preventDefault();interact()}});
-document.querySelectorAll('[data-dir]').forEach(b=>b.addEventListener('click',()=>{const d=b.dataset.dir;move(d==='left'?-1:d==='right'?1:0,d==='up'?-1:d==='down'?1:0)}));
-document.querySelector('#btn-save').onclick=()=>{saveState(state);say('Partita salvata su questo dispositivo.')};
-document.querySelector('#btn-party').onclick=()=>openModal(`<h2>La tua squadra</h2>${state.party.length?state.party.map(c=>`<div class="creature-row"><b>${c.name}</b> · ${c.type} · Livello ${c.level}</div>`).join(''):'<p>Non hai ancora scelto una creatura.</p>'}`);
-document.querySelector('#btn-pokedex').onclick=()=>openModal(`<h2>Pokédex</h2><p>Creature avvistate: ${state.seen.length}</p>${CREATURES.map(c=>`<div class="creature-row">${state.seen.includes(c.id)?`<b>${c.name}</b> · ${c.type}`:'??? · Non ancora avvistata'}</div>`).join('')}`);
-document.querySelector('#btn-map').onclick=()=>openModal('<h2>Mappa di Palmi</h2><p>Demo iniziale: centro abitato, Centro Pokémon, palestra, negozio e direzione della costa. La mappa è ancora schematica e sarà sostituita da una ricostruzione geografica.</p>');
-function openModal(html){document.querySelector('#modal-content').innerHTML=html;modal.hidden=false}document.querySelector('#modal-close').onclick=()=>modal.hidden=true;
-function loop(){frame++;drawWorld(ctx,state,frame);requestAnimationFrame(loop)}updateUI();loop();
+import {CREATURES} from "./data/creatures.js";
+import {MOVES} from "./data/moves.js";
+import {loadState,saveState,startWith,resetState} from "./engine/state.js";
+import {drawWorld,canWalk,landmarks,tileAt} from "./engine/world.js";
+import {getWildCreature} from "./engine/encounters.js";
+import {damage} from "./scenes/battle.js";
+const $=s=>document.querySelector(s),canvas=$("#world"),ctx=canvas.getContext("2d");ctx.imageSmoothingEnabled=false;
+let state=loadState(),frame=0,wild=null,busy=false;
+const starter=$("#starter"),modal=$("#modal"),dialogue=$("#dialogue"),battle=$("#battle"),options=$("#starter-options");
+function say(text,after=null){$("#dialogue-text").textContent=text;dialogue.hidden=false;dialogue.dataset.after=after||"";}
+$("#dialogue-ok").onclick=()=>{dialogue.hidden=true;const a=dialogue.dataset.after;dialogue.dataset.after="";if(a==="heal"){state.party.forEach(c=>c.hp=c.maxHp);saveState(state);updateUI();say("La tua squadra è in piena forma!");}};
+function updateUI(){$("#party-count").textContent=state.party.length;$("#zone-name").textContent=state.zone;$("#trainer-line").textContent=state.started?"La tua avventura a Palmi è iniziata.":"Scegli il tuo compagno!";$("#money").textContent=state.money;$("#objective").textContent=state.party.length?"Esplora l'erba alta per incontrare nuove creature.":"Scegli il tuo compagno iniziale.";}
+function makeStarterButtons(){options.replaceChildren();CREATURES.slice(0,3).forEach(c=>{const b=document.createElement("button");b.className="starter-choice";b.innerHTML=`<strong>${c.emoji} ${c.name}</strong><span>${c.type} · Livello 5</span>`;b.onclick=()=>{state=startWith(state,c.id);saveState(state);starter.hidden=true;updateUI();say(`${c.name} è il tuo primo compagno! Dirigiti verso l'erba alta e fai la tua prima esplorazione.`);};options.append(b);});}
+makeStarterButtons();if(state.started)starter.hidden=true;updateUI();
+function openModal(html){$("#modal-content").innerHTML=html;modal.hidden=false;}
+function closeModal(){modal.hidden=true;}
+$("#modal-close").onclick=closeModal;
+function move(dx,dy){if(!state.started||busy||!dialogue.hidden||!modal.hidden||!battle.hidden||!starter.hidden)return;const nx=state.x+dx,ny=state.y+dy;if(!canWalk(nx,ny))return;state.x=nx;state.y=ny;state.steps++;const lm=landmarks().find(p=>Math.abs(p.x-nx)+Math.abs(p.y-ny)<=1);if(lm)state.zone=lm.name;
+ if(tileAt(nx,ny)===7&&Math.random()<.22){state.seen=[...new Set([...state.seen])];beginBattle();}
+ updateUI();}
+function beginBattle(){wild=getWildCreature();state.seen=[...new Set([...state.seen,wild.id])];busy=true;const ally=state.party.find(c=>c.hp>0);if(!ally){say("La tua squadra è esausta. Raggiungi il Centro Pokémon.");busy=false;return;}battle.hidden=false;$("#battle-message").textContent=`Un ${wild.name} selvatico è apparso! Cosa vuoi fare?`;refreshBattle();}
+function refreshBattle(){const ally=state.party.find(c=>c.hp>0);if(!ally){finishBattle("La tua squadra non può più continuare. La battaglia è terminata.");return;}$("#wild-name").textContent=wild.name;$("#wild-level").textContent=`Livello ${wild.level}`;$("#wild-art").textContent=wild.emoji;$("#ally-name").textContent=ally.name;$("#ally-level").textContent=`Livello ${ally.level}`;$("#ally-hp-text").textContent=`PS ${ally.hp}/${ally.maxHp}`;$("#wild-hp").style.width=`${Math.max(0,wild.hp/wild.maxHp*100)}%`;$("#ally-hp").style.width=`${Math.max(0,ally.hp/ally.maxHp*100)}%`;}
+function finishBattle(message){battle.hidden=true;busy=false;saveState(state);updateUI();say(message);}
+function enemyTurn(){const ally=state.party.find(c=>c.hp>0);if(!ally)return;const d=damage(wild,ally,7);ally.hp=Math.max(0,ally.hp-d);$("#battle-message").textContent=`${wild.name} risponde! ${ally.name} perde ${d} PS.`;refreshBattle();if(ally.hp===0){setTimeout(()=>{if(state.party.some(c=>c.hp>0))$("#battle-message").textContent="La tua creatura è esausta! Scegli un'altra azione.";else finishBattle("La squadra è esausta. Torna al Centro Pokémon.");},350);}}
+$("#attack").onclick=()=>{if(!wild||battle.hidden)return;const ally=state.party.find(c=>c.hp>0);if(!ally)return;const move=MOVES[ally.type]||MOVES.Normale;const d=damage(ally,wild,move.power);wild.hp=Math.max(0,wild.hp-d);if(wild.hp===0){ally.exp=(ally.exp||0)+12;let msg=`${wild.name} è stato sconfitto! ${ally.name} guadagna 12 punti esperienza.`;if(ally.exp>=30){ally.exp-=30;ally.level++;ally.maxHp+=3;ally.hp=Math.min(ally.maxHp,ally.hp+3);msg+=` ${ally.name} sale al livello ${ally.level}!`;}finishBattle(msg);return;}$("#battle-message").textContent=`${ally.name} usa ${move.name}: ${d} danni!`;refreshBattle();setTimeout(enemyTurn,450);};
+$("#throw").onclick=()=>{if(state.balls<=0){$("#battle-message").textContent="Non hai più sfere!";return;}state.balls--;if(Math.random()<.48||wild.hp<=wild.maxHp*.25){if(state.party.length>=6){finishBattle("La squadra è piena: non puoi aggiungere altre creature.");return;}state.party.push({...wild,hp:wild.maxHp,maxHp:wild.maxHp,exp:0});state.caught=[...new Set([...state.caught,wild.id])];finishBattle(`Hai catturato ${wild.name}! Ora fa parte della tua squadra.`);}else{$("#battle-message").textContent="La creatura è riuscita a liberarsi!";setTimeout(enemyTurn,450);}saveState(state);};
+$("#potion").onclick=()=>{if(state.potions<=0){$("#battle-message").textContent="Non hai più pozioni.";return;}const ally=state.party.find(c=>c.hp>0&&c.hp<c.maxHp);if(!ally){$("#battle-message").textContent="Nessuna creatura ha bisogno di cure.";return;}state.potions--;ally.hp=Math.min(ally.maxHp,ally.hp+20);$("#battle-message").textContent=`Hai curato ${ally.name}.`;refreshBattle();setTimeout(enemyTurn,450);saveState(state);};
+$("#run").onclick=()=>finishBattle("Sei fuggito dalla battaglia.");
+function interact(){if(!state.started||busy||!dialogue.hidden||!modal.hidden||!battle.hidden)return;const lm=landmarks().find(p=>Math.abs(p.x-state.x)+Math.abs(p.y-state.y)<=2);if(!lm){say("Non c'è nulla da usare qui. Cerca i luoghi segnalati sulla mappa.");return;}if(lm.id==="pokemon-center"){say(lm.text+" Vuoi riposare? La squadra verrà curata.", "heal");}else say(lm.text);}
+window.addEventListener("keydown",e=>{const k=e.key.toLowerCase();if(["arrowup","w"].includes(k)){e.preventDefault();move(0,-1);}else if(["arrowdown","s"].includes(k)){e.preventDefault();move(0,1);}else if(["arrowleft","a"].includes(k)){e.preventDefault();move(-1,0);}else if(["arrowright","d"].includes(k)){e.preventDefault();move(1,0);}else if(k===" "||k==="enter"){e.preventDefault();interact();}});
+document.querySelectorAll("[data-dir]").forEach(b=>b.addEventListener("click",()=>{const d=b.dataset.dir;move(d==="left"?-1:d==="right"?1:0,d==="up"?-1:d==="down"?1:0);}));
+$("#btn-save").onclick=()=>{saveState(state);say("Partita salvata su questo dispositivo.");};
+$("#btn-party").onclick=()=>openModal(`<h2>La tua squadra</h2>${state.party.length?state.party.map(c=>`<div class="creature-row"><b>${c.emoji} ${c.name}</b> · ${c.type} · Livello ${c.level} · PS ${c.hp}/${c.maxHp}</div>`).join(""):"<p>Non hai ancora scelto una creatura.</p>"}`);
+$("#btn-pokedex").onclick=()=>openModal(`<h2>Pokédex</h2><p>Avvistate: ${state.seen.length} · Catturate: ${state.caught.length}</p>${CREATURES.map(c=>`<div class="creature-row">${state.seen.includes(c.id)?`<b>${c.emoji} ${c.name}</b> · ${c.type}`:"??? · Non ancora avvistata"}</div>`).join("")}`);
+$("#btn-bag").onclick=()=>openModal(`<h2>Borsa</h2><p>Sfere: ${state.balls}</p><p>Pozioni: ${state.potions}</p><p>Pokédollari: ₽ ${state.money}</p><p>Durante una battaglia puoi usare pozioni e sfere.</p>`);
+$("#btn-map").onclick=()=>openModal("<h2>Mappa di Palmi</h2><p>Centro abitato, piazza, palestra, negozio, erba alta e direzione della costa. La cartografia è ancora schematica.</p>");
+$("#btn-reset").onclick=()=>{if(confirm("Vuoi cancellare il salvataggio e iniziare una nuova partita?")){state=resetState();starter.hidden=false;busy=false;battle.hidden=true;makeStarterButtons();updateUI();closeModal();}};
+function loop(){frame++;drawWorld(ctx,state,frame);requestAnimationFrame(loop);}loop();

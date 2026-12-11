@@ -1,0 +1,14 @@
+POKÉMON EARTH 0.3 — INSTALLAZIONE
+
+1. Estrai questo ZIP.
+2. Copia index.html, style.css e la cartella src dentro la cartella locale poke-earth-project.
+3. Quando Windows chiede se sostituire i file, scegli Sostituisci per i file con lo stesso nome.
+4. Non cancellare le altre cartelle/file vecchi non presenti in questo ZIP.
+5. Apri GitHub Desktop.
+6. Scrivi come Summary: Pokémon Earth 0.3 - incontri e battaglie.
+7. Clicca Commit to main, poi Push origin.
+8. Attendi GitHub Pages e ricarica il sito con CTRL+F5.
+
+Comandi: frecce o WASD per muoverti; Spazio/Invio per interagire.
+L'erba alta è indicata dalle chiazze verdi più scure. Gli incontri possono avvenire camminandoci sopra.
+Questa versione è un prototipo giocabile: mappa e grafica sono provvisorie, e non rappresentano ancora la Palmi reale.
