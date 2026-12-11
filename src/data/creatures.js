@@ -1,9 +1,9 @@
 
-export const CREATURES = {
-  sproutling: {
+export const CREATURES = [
+  {
     id: "sproutling",
     name: "Sproutling",
-    type: ["grass"],
+    type: "Erba",
     level: 5,
     baseStats: {
       hp: 45,
@@ -13,11 +13,10 @@ export const CREATURES = {
     },
     description: "Una piccola creatura legata alla vegetazione."
   },
-
-  embercub: {
+  {
     id: "embercub",
     name: "Embercub",
-    type: ["fire"],
+    type: "Fuoco",
     level: 5,
     baseStats: {
       hp: 39,
@@ -27,11 +26,10 @@ export const CREATURES = {
     },
     description: "Una creatura energica che ama i luoghi caldi."
   },
-
-  aquafin: {
+  {
     id: "aquafin",
     name: "Aquafin",
-    type: ["water"],
+    type: "Acqua",
     level: 5,
     baseStats: {
       hp: 44,
@@ -41,7 +39,7 @@ export const CREATURES = {
     },
     description: "Una creatura acquatica che vive vicino al mare."
   }
-};
+];
 
 export const STARTER_IDS = [
   "sproutling",
