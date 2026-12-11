@@ -1,2 +1,0 @@
-import {CREATURES} from "../data/creatures.js";
-export function getWildCreature(){const pool=CREATURES.slice(3);const c=pool[Math.floor(Math.random()*pool.length)];const level=2+Math.floor(Math.random()*3);const maxHp=Math.max(12,c.baseStats.hp+(level-3)*3);return {...c,level,maxHp,hp:maxHp,exp:0};}
